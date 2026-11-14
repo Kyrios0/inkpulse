@@ -2,13 +2,21 @@ import { readCodexUsage } from "./codex-app-server.js";
 import { readClaudeUsage } from "./claude-desktop.js";
 import { ActivityProbe } from "./activity.js";
 import { readBatteryUsage } from "./battery.js";
+import { HealthProbe } from "./health.js";
 import { setTimeout as wait } from "node:timers/promises";
 import type { UsageReport } from "../../../packages/contracts/src/usage.js";
 
 const dryRun = process.argv.includes("--dry-run");
 const watch = process.argv.includes("--watch");
 
-if (dryRun) {
+if (dryRun && process.argv.includes("--health")) {
+  const probe = new ActivityProbe();
+  await probe.read();
+  const health = new HealthProbe();
+  console.log(JSON.stringify(await health.read(probe.foreground) ?? { status: "no_measurement" }, null, 2));
+  probe.stop();
+  health.stop();
+} else if (dryRun) {
   const report = process.argv.includes("--battery") ? await readBatteryUsage()
     : process.argv.includes("--claude") ? await readClaudeUsage() : await readCodexUsage();
   console.log(JSON.stringify(report ?? { status: "no_measurement" }, null, 2));
@@ -20,6 +28,7 @@ if (dryRun) {
   );
   const metricsUrl = normalizeMetricsUrl(ingestUrl);
   const activity = new ActivityProbe();
+  const health = new HealthProbe();
 
   if (watch) {
     const stop = new AbortController();
@@ -29,7 +38,7 @@ if (dryRun) {
     console.log(`InkPulse AI usage collector started (${intervalSeconds}s interval)`);
     while (!stop.signal.aborted) {
       try {
-        await publishAllUsage(metricsUrl, ingestToken, activity);
+        await publishAllUsage(metricsUrl, ingestToken, activity, health);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
       }
@@ -40,20 +49,24 @@ if (dryRun) {
       }
     }
     activity.stop();
+    health.stop();
   } else {
     try {
-      await publishAllUsage(metricsUrl, ingestToken, activity);
+      await publishAllUsage(metricsUrl, ingestToken, activity, health);
     } finally {
       activity.stop();
+      health.stop();
     }
   }
 }
 
-async function publishAllUsage(metricsUrl: string, ingestToken: string, probe: ActivityProbe): Promise<void> {
-  const [results, activity, [batteryResult]] = await Promise.all([
+async function publishAllUsage(metricsUrl: string, ingestToken: string, probe: ActivityProbe, healthProbe: HealthProbe): Promise<void> {
+  const activityRead = probe.read();
+  const [results, activity, [batteryResult], [healthResult]] = await Promise.all([
     Promise.allSettled([readCodexUsage(), readClaudeUsage()]),
-    probe.read(),
+    activityRead,
     Promise.allSettled([readBatteryUsage()]),
+    Promise.allSettled([activityRead.then(() => healthProbe.read(probe.foreground))]),
   ]);
   const reports: Partial<Record<"codex" | "claude", UsageReport>> = {};
   const errors: string[] = [];
@@ -72,8 +85,10 @@ async function publishAllUsage(metricsUrl: string, ingestToken: string, probe: A
   }
   const battery = batteryResult.status === "fulfilled" ? batteryResult.value : undefined;
   if (batteryResult.status === "rejected") errors.push("Bluetooth battery collection failed");
+  const health = healthResult.status === "fulfilled" ? healthResult.value : undefined;
+  if (healthResult.status === "rejected") errors.push("PC health collection failed");
   // Still post activity alone so the server can tell presence from absence.
-  if (Object.keys(reports).length === 0 && !activity && !battery) {
+  if (Object.keys(reports).length === 0 && !activity && !battery && !health) {
     if (errors.length) throw new Error(errors.join("; "));
     return;
   }
@@ -83,7 +98,8 @@ async function publishAllUsage(metricsUrl: string, ingestToken: string, probe: A
       Authorization: `Bearer ${ingestToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ schemaVersion: 1, reports, ...(activity ? { activity } : {}), ...(battery ? { battery } : {}) }),
+    body: JSON.stringify({ schemaVersion: 1, reports, ...(activity ? { activity } : {}), ...(battery ? { battery } : {}),
+      ...(health ? { health } : {}) }),
     signal: AbortSignal.timeout(15_000),
   });
 
@@ -95,6 +111,7 @@ async function publishAllUsage(metricsUrl: string, ingestToken: string, probe: A
     console.log(`Published ${report.windows.length} ${provider} usage windows measured at ${report.measuredAt}`);
   }
   if (battery) console.log(`Published ${battery.devices.length} battery slots`);
+  if (health) console.log(`Published PC health: ${health.status}`);
   if (errors.length) throw new Error(errors.join("; "));
 }
 

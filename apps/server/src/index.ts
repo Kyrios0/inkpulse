@@ -1,9 +1,11 @@
 import { resolve } from "node:path";
 
 import type { ActivityReport } from "../../../packages/contracts/src/activity.js";
+import type { HealthReport } from "../../../packages/contracts/src/health.js";
 import type { BatteryReport } from "../../../packages/contracts/src/battery.js";
 import type { CodexUsageReport } from "../../../packages/contracts/src/codex.js";
 import { BatteryCache, applyBatterySnapshot, mergeBatteryReport, type BatterySnapshot } from "./battery.js";
+import { HealthCache, applyHealthSnapshot, type HealthSnapshot } from "./health.js";
 import { CodexCache, type CodexCacheSnapshot } from "./codex/cache.js";
 import { createMockDashboardData, type DashboardData } from "./data.js";
 import { PresenceTracker, defaultPresenceOptions } from "./presence.js";
@@ -29,6 +31,7 @@ const port = parsePort(process.env.INKPULSE_LISTEN_PORT ?? "3810");
 const stockRefreshSeconds = envSeconds("INKPULSE_STOCK_REFRESH_SECONDS", 900, 60, 3_600);
 const displayRefreshSeconds = envSeconds("INKPULSE_DISPLAY_REFRESH_SECONDS", 60, 60, 86_400);
 const codexStaleSeconds = envSeconds("INKPULSE_CODEX_STALE_SECONDS", 180, 60, 86_400);
+const healthStaleSeconds = envSeconds("INKPULSE_HEALTH_STALE_SECONDS", 180, 60, 86_400);
 const claudeStaleSeconds = envSeconds("INKPULSE_CLAUDE_STALE_SECONDS", 1_800, 60, 86_400);
 // 0 keeps the panel fully held while away; otherwise a changed page may still show once per interval.
 const awayRedrawSeconds = process.env.INKPULSE_AWAY_REDRAW_SECONDS?.trim() === "0"
@@ -47,6 +50,7 @@ const presence = new PresenceTracker({
 const codexCache = new CodexCache(resolve(dataDirectory, "codex.json"));
 const claudeCache = new CodexCache(resolve(dataDirectory, "claude.json"));
 const batteryCache = new BatteryCache(resolve(dataDirectory, "battery.json"));
+const healthCache = new HealthCache(resolve(dataDirectory, "health.json"));
 const stockService = new StockService(new YahooChartProvider(),
   new StockCache(resolve(dataDirectory, "stocks.json")), symbols, stockRefreshSeconds * 2_000);
 
@@ -54,9 +58,11 @@ const mock = createMockDashboardData(new Date());
 const noUsage = { windows: [], measuredAt: mock.generatedAt, receivedAt: null, collectorOnline: false };
 let dashboardData: DashboardData = { ...mock, codex: noUsage, claude: noUsage,
   battery: { schemaVersion: 1, measuredAt: mock.generatedAt, devices: [], collectorOnline: false } };
+delete dashboardData.health;
 let codexSnapshot = await loadCache("Codex usage", codexCache);
 let claudeSnapshot = await loadCache("Claude usage", claudeCache);
 let batterySnapshot = await loadCache("battery", batteryCache);
+let healthSnapshot = await loadCache("health", healthCache);
 const cachedStocks = await loadCache("stock", stockService);
 if (cachedStocks) dashboardData = applyStockState(dashboardData, cachedStocks);
 
@@ -70,6 +76,7 @@ const server = createInkPulseServer(() => pageSet, {
     aiIngestToken,
     onAiUsage: (provider: "codex" | "claude", report: CodexUsageReport) => acceptUsage(report, provider),
     onBattery: (report: BatteryReport) => acceptBattery(report),
+    onHealth: (report: HealthReport) => acceptHealth(report),
     onCollectorPost: (activity: ActivityReport | undefined) => finishCollectorPost(activity),
   } : {}),
   presence: () => presence.state(),
@@ -142,6 +149,15 @@ async function acceptBattery(report: BatteryReport): Promise<void> {
   });
 }
 
+async function acceptHealth(report: HealthReport): Promise<void> {
+  await serializeDashboardUpdate(async () => {
+    if (healthSnapshot && Date.parse(report.measuredAt) < Date.parse(healthSnapshot.report.measuredAt)) return;
+    const nextSnapshot: HealthSnapshot = { schemaVersion: 1, receivedAt: new Date().toISOString(), report };
+    await healthCache.save(nextSnapshot);
+    healthSnapshot = nextSnapshot;
+  });
+}
+
 // Render once after all parts of a post are staged, so the device never fetches a half-applied page set.
 async function finishCollectorPost(activity: ActivityReport | undefined): Promise<void> {
   presence.recordPost(activity);
@@ -154,6 +170,7 @@ async function rebuildPages(base: DashboardData): Promise<void> {
   if (codexSnapshot) nextData = applyUsageSnapshot(nextData, codexSnapshot, "codex");
   if (claudeSnapshot) nextData = applyUsageSnapshot(nextData, claudeSnapshot, "claude");
   if (batterySnapshot) nextData = applyBatterySnapshot(nextData, batterySnapshot);
+  if (healthSnapshot) nextData = applyHealthSnapshot(nextData, healthSnapshot, new Date(), healthStaleSeconds);
   const nextPageSet = await renderPageSet(nextData);
   dashboardData = nextData;
   pageSet = nextPageSet;

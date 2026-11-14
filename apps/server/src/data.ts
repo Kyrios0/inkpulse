@@ -11,6 +11,7 @@ export interface StockQuote {
 
 import type { CodexUsageWindow } from "../../../packages/contracts/src/codex.js";
 import type { BatteryReport } from "../../../packages/contracts/src/battery.js";
+import type { HealthReport } from "../../../packages/contracts/src/health.js";
 
 export interface CodexUsage {
   windows: CodexUsageWindow[];
@@ -32,6 +33,7 @@ export interface DashboardData {
   codex: CodexUsage;
   claude?: CodexUsage;
   battery?: BatteryReport & { collectorOnline: boolean };
+  health?: HealthReport & { collectorOnline: boolean };
   generatedAt: string;
 }
 
@@ -48,6 +50,14 @@ export function createMockDashboardData(
       { id: "watch", percent: 70, connected: true, observedAt: generatedAt },
       { id: "headphones", percent: 90, connected: true, observedAt: generatedAt },
     ] },
+    health: { schemaVersion: 1, measuredAt: generatedAt, collectorOnline: true, status: "ok", reasons: [],
+      cpuPercent: 14, contextSwitchesPerSecond: 31_000, interruptsPerSecond: 12_000, dpcPercent: 0.3,
+      uptimeSeconds: 2 * 86_400 + 3_600, freeMemoryMb: 21_000, compressedMemoryMb: 1_200,
+      processes: [
+        { name: "chrome", percentOfCore: 22, foreground: true, flagged: false },
+        { name: "dwm", percentOfCore: 9, foreground: false, flagged: false },
+        { name: "node", percentOfCore: 6, foreground: false, flagged: false },
+      ] },
     stockSource: {
       provider: "mock",
       fetchedAt: generatedAt,

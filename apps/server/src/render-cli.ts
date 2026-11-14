@@ -29,3 +29,19 @@ const exceptionPage = (await renderPageSet(exceptions)).pages.get("overview")!;
 const exceptionPath = resolve(outputDirectory, "overview-states.png");
 await writeFile(exceptionPath, exceptionPage.png);
 console.log(`overview-states: ${exceptionPath} (${exceptionPage.png.length} bytes)`);
+
+const mockHealthStates = {
+  warn: { status: "warn" as const, reasons: ["uptime" as const], uptimeSeconds: 9 * 86_400 + 7_200 },
+  bad: { status: "bad" as const, reasons: ["process" as const],
+    processes: [{ name: "crosvm", percentOfCore: 97, foreground: false, flagged: true },
+      { name: "chrome", percentOfCore: 40, foreground: true, flagged: false },
+      { name: "dwm", percentOfCore: 8, foreground: false, flagged: false }] },
+};
+for (const [state, change] of Object.entries(mockHealthStates)) {
+  const data = createMockDashboardData();
+  data.health = { ...data.health!, ...change };
+  const page = (await renderPageSet(data)).pages.get("overview")!;
+  const path = resolve(outputDirectory, `overview-health-${state}.png`);
+  await writeFile(path, page.png);
+  console.log(`overview-health-${state}: ${path} (${page.png.length} bytes)`);
+}

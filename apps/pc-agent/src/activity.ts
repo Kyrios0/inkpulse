@@ -7,13 +7,21 @@ import type { ActivityReport } from "../../../packages/contracts/src/activity.js
 const helperScript = String.raw`
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
-using System; using System.Runtime.InteropServices;
+using System; using System.Diagnostics; using System.Runtime.InteropServices;
 public static class InkPulseActivity {
   [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
   [DllImport("kernel32.dll")] static extern uint GetTickCount();
   [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int infoClass, out IntPtr buffer, out int bytes);
   [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+  public static string Foreground() {
+    try {
+      uint id; GetWindowThreadProcessId(GetForegroundWindow(), out id);
+      return id == 0 ? "" : Process.GetProcessById((int)id).ProcessName;
+    } catch { return ""; }
+  }
   public static long IdleSeconds() {
     var info = new LASTINPUTINFO(); info.cbSize = (uint)Marshal.SizeOf(info);
     if (!GetLastInputInfo(ref info)) return -1;
@@ -31,7 +39,7 @@ public static class InkPulseActivity {
 }
 "@
 while ($null -ne [Console]::In.ReadLine()) {
-  [Console]::Out.WriteLine(('{0} {1}' -f [InkPulseActivity]::IdleSeconds(), [InkPulseActivity]::Locked()))
+  [Console]::Out.WriteLine(('{0} {1} {2}' -f [InkPulseActivity]::IdleSeconds(), [InkPulseActivity]::Locked(), [InkPulseActivity]::Foreground()))
   [Console]::Out.Flush()
 }
 `;
@@ -39,12 +47,14 @@ while ($null -ne [Console]::In.ReadLine()) {
 interface LocalActivity {
   idleSeconds: number;
   locked: boolean;
+  foreground?: string;
 }
 
 export function parseActivityLine(line: string): LocalActivity | undefined {
   // -1 idle (GetLastInputInfo failed) is rejected; an unknown lock state (-1) falls back to idle time.
-  const match = /^(\d+) (-?1|0)$/.exec(line.trim());
-  return match ? { idleSeconds: Number(match[1]), locked: match[2] === "1" } : undefined;
+  const match = /^(\d+) (-?1|0)(?: (.+))?$/.exec(line.trim());
+  if (!match) return undefined;
+  return { idleSeconds: Number(match[1]), locked: match[2] === "1", ...(match[3] ? { foreground: match[3] } : {}) };
 }
 
 export function classifyActivity(activity: LocalActivity, presentWithinSeconds: number,
@@ -65,6 +75,7 @@ export class ActivityProbe {
   private child: ChildProcessWithoutNullStreams | undefined;
   private lines: Interface | undefined;
   private pending: ((line: string | undefined) => void) | undefined;
+  foreground: string | undefined;
 
   private readonly presentWithinSeconds = configuredSeconds("INKPULSE_PRESENT_WITHIN_SECONDS", 120, 10, 3_600);
   private readonly awayAfterIdleSeconds = configuredSeconds("INKPULSE_AWAY_AFTER_IDLE_SECONDS", 600, 60, 86_400);
@@ -94,6 +105,7 @@ export class ActivityProbe {
       });
       const local = line === undefined ? undefined : parseActivityLine(line);
       if (!local) this.stop();
+      this.foreground = local?.foreground;
       return local ? classifyActivity(local, this.presentWithinSeconds, this.awayAfterIdleSeconds) : undefined;
     } catch {
       this.stop();

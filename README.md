@@ -20,11 +20,11 @@ Requires Node.js 22+ (CI uses 24).
 
 ## How it works
 
-A PC collector uploads local AI-usage, battery, and presence summaries to an always-on server. The server
+A PC collector uploads local AI-usage, battery, PC-health, and presence summaries to an always-on server. The server
 fetches stocks, renders 800 × 480 four-gray pages, and the E1001 downloads only changed images over Wi-Fi.
 Stocks keep updating while the PC is off; AI and battery readings keep their last values with freshness labels.
 
-- **Overview:** device batteries plus Codex/Claude capacity and reset times.
+- **Overview:** device batteries, a PC-health tile (CPU hogs, uptime), plus Codex/Claude capacity and reset times.
 - **Stocks:** your watchlist, daily changes, and price trends.
 
 Left/Right switch cached pages; Refresh checks the server. Unchanged images never redraw, and AFK holds

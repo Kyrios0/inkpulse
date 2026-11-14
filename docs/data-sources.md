@@ -6,6 +6,7 @@ npm run collect:ai                       # watch loop: upload, then wait 60 s
 npm run collect:codex:once -- --dry-run  # print Codex usage; no upload
 npm run collect:claude:check             # print Claude Desktop usage; no upload
 npm run collect:battery:check            # print Bluetooth batteries; no upload
+npm run collect:health:check             # print one PC health sample; no upload
 ```
 
 ## PC setup
@@ -27,6 +28,7 @@ variables still work; an ingest URL ending in `/api/v1/metrics` maps to the `/co
 | Codex | Local App Server via the CLI sign-in | Percentages, window lengths, reset times |
 | Claude Desktop | `plan-usage-history.json` v2 (`t`, `u.fh`, `u.sd`) | Newest sample only; no reset times |
 | Batteries | Windows Hands-Free HF/AG device properties | Connected devices only |
+| PC health | Windows PDH counters via one long-lived hidden PowerShell | Windows only; English counter names |
 
 Codex readings older than 180 s show `Last reading <time>`; `Live` means recent collection, not activity.
 
@@ -48,6 +50,39 @@ Values come from Windows' cache and may be rounded; charging is not detected. On
 - Disconnected, collector-offline, or over-3-minute-old readings turn gray with `Last reading <time>`.
 - After 48 hours the tile shows a dash and `Disconnected`.
 - Battery changes never release an AFK hold.
+
+## PC health
+
+Part of the `collect:ai` loop: a single PowerShell helper keeps a native PDH query open, so each 60 s cycle is a
+counter read (about 20 ms) with no process spawn and no WMI. Rates are averages since the previous cycle. The
+first cycle after a start waits one second to prime the counters, and the helper idles at roughly 90 MB.
+
+Sent: total CPU, context switches/s, interrupts/s, DPC %, uptime, free RAM, Memory Compression working set, and
+the top three processes as `% of one core` (Task Manager's per-process figure divided by your core count is a
+different number). Processes are image names only: no paths, PIDs, command lines, or user names. The
+foreground app (from `GetForegroundWindow`) is flagged and never counts as a hog.
+
+| Status | When |
+| --- | --- |
+| `bad` | A non-foreground process stays at or above the limit for the configured cycles |
+| `warn` | Context switches stay above the limit for the configured cycles, or uptime exceeds the limit |
+| `ok` | Neither |
+
+| Variable (PC `.env.local`) | Default | Meaning |
+| --- | --- | --- |
+| `INKPULSE_HEALTH` | on | `off` disables collection |
+| `INKPULSE_HEALTH_HIDE_NAMES` | off | `on` sends no process names; the tile says `Background app` |
+| `INKPULSE_HEALTH_PROCESS_PERCENT` | 80 | Percent of one core |
+| `INKPULSE_HEALTH_PROCESS_CYCLES` | 3 | Consecutive cycles for a hog |
+| `INKPULSE_HEALTH_SWITCHES_PER_SECOND` | 100000 | Context-switch limit |
+| `INKPULSE_HEALTH_SWITCH_CYCLES` | 3 | Consecutive cycles for switches |
+| `INKPULSE_HEALTH_UPTIME_DAYS` | 7 | Uptime that warns |
+
+The server (`INKPULSE_HEALTH_STALE_SECONDS`, default 180) shows a gray `Last reading <time>` tile when the
+collector stops reporting. Known offenders (crosvm, bstrace, CrossDeviceService, SamsungMagicianSvc, NZXT CAM,
+WmiPrvSE, dwm) get short names in `apps/server/src/health.ts`. On the page, CPU rounds to 10%, uptime shows whole
+days, and an offender appears only while flagged, at 10% steps. Health changes never release an AFK hold. Localized
+Windows counter names are handled by PDH's English lookup but are unverified.
 
 ## Stocks
 

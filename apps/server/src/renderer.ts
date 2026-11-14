@@ -4,6 +4,7 @@ import { DISPLAY_HEIGHT, DISPLAY_PAGE_IDS, DISPLAY_WIDTH, type DisplayPageId } f
 import type { CodexUsageWindow } from "../../../packages/contracts/src/codex.js";
 import type { DashboardData, StockQuote, CodexUsage } from "./data.js";
 import { BATTERY_DEVICE_IDS } from "../../../packages/contracts/src/battery.js";
+import { healthTile, type HealthTile } from "./health.js";
 
 export interface RenderedPage {
   id: DisplayPageId;
@@ -18,7 +19,7 @@ export interface RenderedPageSet {
   pages: Map<DisplayPageId, RenderedPage>;
 }
 
-// Editorial grid: 28px margins, 72px header, 40px footer; black for readings, gray for secondary text.
+// Editorial grid: 28px margins, 72px header, 40px footer, four 174px columns on a 190px pitch.
 const ink = "#000000";
 const gray = "#555555";
 const light = "#aaaaaa";
@@ -35,9 +36,12 @@ export async function renderPageSet(data: DashboardData): Promise<RenderedPageSe
   return { generatedAt: data.generatedAt, pages: new Map(rendered.map(page => [page.id, page])) };
 }
 
+const columnX = (index: number) => 28 + index * 190;
+
 export function renderOverview(data: DashboardData): string {
-  const batteryColumns = BATTERY_DEVICE_IDS.map((id, index) => {
-    const x = 28 + index * 248;
+  const tileY = 300;
+  const batteryTiles = BATTERY_DEVICE_IDS.map((id, index) => {
+    const x = columnX(index);
     const reading = data.battery?.devices.find(device => device.id === id);
     const raw = reading?.percent ?? null;
     const age = reading?.observedAt ? Date.parse(data.generatedAt) - Date.parse(reading.observedAt) : Infinity;
@@ -51,39 +55,69 @@ export function renderOverview(data: DashboardData): string {
     const status = raw === null ? "No reading yet"
       : unavailable ? "Disconnected" : stale ? "Last reading " + formatTimestamp(reading!.observedAt!, data.timeZone) : low ? "LOW BATTERY" : "";
     const number = value === null ? "—" : raw! > 0 && raw! < 10 ? "<10%" : value + "%";
-    const center = x + 124;
-    const headingX = center - [88, 92, 144][index]! / 2;
     return `<g class="battery-tile${low ? " battery-low" : stale || unavailable ? " battery-muted" : ""}">
-      ${low ? `<rect x="${x + 10}" y="106" width="228" height="151" rx="3" fill="${ink}"/>` : ""}
-      ${deviceIcon(id, headingX, 115)}
-      ${text(headingX + 34, 135, ["Phone", "Watch", "Headphones"][index]!, "device-label")}
-      ${text(center, 196, number, "battery-number", "middle")}
-      ${value === null ? "" : batteryAccent(x + 26, 218, value)}
-      ${status ? text(center, 248, status, low ? "label" : "meta", "middle") : ""}
-      </g>
-      ${index < 2 ? line(x + 248, 112, x + 248, 253, light) : ""}`;
+      ${low ? `<rect x="${x - 8}" y="${tileY - 2}" width="190" height="134" fill="${ink}"/>` : ""}
+      ${deviceIcon(id, x, tileY + 6)}
+      ${text(x + 32, tileY + 25, ["Phone", "Watch", "Headphones"][index]!, "device-label")}
+      ${text(x - 2, tileY + 72, number, "battery-number")}
+      ${value === null ? "" : batteryAccent(x, tileY + 82, value)}
+      ${status ? text(x, tileY + 122, status, low ? "label" : "meta") : ""}
+      </g>`;
   }).join("");
   const usage = providers(data).map(([name, report], index) => {
-    const x = 28 + index * 392;
-    const windows = ["primary", "secondary"].map((id, i) => {
+    const x = columnX(index * 2);
+    const status = report?.windows.length ? (report.collectorOnline ? "% LEFT" : usageStatus(report, data.timeZone)) : "No reading yet";
+    const dials = ["primary", "secondary"].map((id, i) => {
       const window = report?.windows.find(w => w.id === id);
-      const wx = x + i * 192;
-      return `${text(wx, 348, i ? "WEEKLY" : "5-HOUR", "label")}
-        ${text(wx, 382, window ? remaining(window) + "%" : "—", "overview-usage")}
-        ${window ? capacityBar(wx, 394, 160, remaining(window)) : line(wx, 401, wx + 160, 401, light)}
-        ${window?.resetsAt ? text(wx, 427, "Resets " + formatReset(window.resetsAt, data.timeZone), "meta") : ""}`;
+      const cx = columnX(index * 2 + i) + 87;
+      return `${dial(cx, 183, window ? remaining(window) : null)}
+        ${text(cx, 247, i ? "WEEKLY" : "5-HOUR", "label", "middle")}
+        ${window?.resetsAt ? text(cx, 266, "Resets " + formatReset(window.resetsAt, data.timeZone), "meta", "middle") : ""}`;
     }).join("");
-    return `${text(x, 318, name, "overview-symbol")}
-      ${text(x + 352, 318, report?.windows.length ? usageStatus(report, data.timeZone) : "No reading yet", "meta", "end")}${windows}`;
+    return `${text(x, 99, name, "overview-symbol")}
+      ${text(x + 364, 99, status, status === "% LEFT" ? "label" : "meta", "end")}
+      ${line(x, 108, x + 364, 108, ink)}${dials}`;
   }).join("");
   return documentSvg("At a glance", "overview", data,
-    `${text(28, 96, "DEVICE BATTERIES", "label")}
-     ${batteryColumns}
-     ${line(28, 268, 772, 268, ink)}
-     ${text(28, 290, "AI CAPACITY / % LEFT", "label")}
-     ${line(400, 305, 400, 428, light)}
-     ${usage}`,
-    "Batteries & AI capacity");
+    `${usage}
+     ${line(28, 278, 772, 278, ink)}
+     ${text(28, 294, "DEVICE BATTERIES", "label")}
+     ${text(columnX(3), 294, "THIS PC", "label")}
+     ${batteryTiles}
+     ${renderHealthTile(healthTile(data), columnX(3), tileY, data.timeZone)}`,
+    "AI capacity, batteries & PC health");
+}
+
+function dial(cx: number, cy: number, value: number | null): string {
+  const radius = 60;
+  const point = (degrees: number) => {
+    const angle = degrees * Math.PI / 180;
+    return `${(cx + radius * Math.cos(angle)).toFixed(1)},${(cy + radius * Math.sin(angle)).toFixed(1)}`;
+  };
+  const arc = (sweep: number, color: string, width: number) =>
+    `<path d="M${point(135)} A${radius} ${radius} 0 ${sweep > 180 ? 1 : 0} 1 ${point(135 + sweep)}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+  const sweep = value === null ? 0 : 270 * Math.max(0, Math.min(100, value)) / 100;
+  return `${arc(270, light, 4)}
+    ${sweep > 0 ? arc(sweep, ink, 16) : ""}
+    <text x="${cx}" y="${cy + 14}" text-anchor="middle" class="dial-number">${value === null ? "—" : `${value}<tspan class="dial-unit">%</tspan>`}</text>`;
+}
+
+function renderHealthTile(tile: HealthTile, x: number, y: number, timeZone: string): string {
+  const live = tile.state === "ok" || tile.state === "warn" || tile.state === "bad";
+  const days = tile.uptimeDays ?? 0;
+  const uptime = live ? `Up ${days < 1 ? "<1 day" : days === 1 ? "1 day" : days + " days"}` : "";
+  const detail = tile.state === "none" ? "No reading yet"
+    : tile.state === "stale" ? "Last reading " + formatTimestamp(tile.measuredAt!, timeZone)
+      : tile.offender ? `${tile.offender.name} ${tile.offender.percent}%` : "";
+  const fill = tile.state === "bad" ? ink : tile.state === "warn" ? light : "";
+  return `<g class="health-tile health-${tile.state}">
+    ${fill ? `<rect x="${x - 8}" y="${y - 2}" width="190" height="134" fill="${fill}"/>` : ""}
+    <g class="health-icon" transform="translate(${x},${y + 6})" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g>
+    ${text(x + 32, y + 25, "Health", "device-label")}
+    ${text(x - 2, y + 72, live ? tile.state.toUpperCase() : "—", "battery-number")}
+    ${uptime ? text(x, y + 100, uptime, "health-line") : ""}
+    ${detail ? text(x, y + 122, detail, live ? "health-line" : "meta") : ""}
+    </g>`;
 }
 
 function deviceIcon(id: typeof BATTERY_DEVICE_IDS[number], x: number, y: number): string {
@@ -96,8 +130,10 @@ function deviceIcon(id: typeof BATTERY_DEVICE_IDS[number], x: number, y: number)
 }
 
 function batteryAccent(x: number, y: number, value: number): string {
-  return Array.from({ length: 10 }, (_, i) =>
-    `<rect class="battery-segment ${i < value / 10 ? "filled" : "empty"}" x="${x + i * 20}" y="${y}" width="16" height="4"/>`).join("");
+  const cells = Array.from({ length: value / 10 }, (_, i) =>
+    `<rect class="battery-segment filled" x="${x + 4 + i * 16}" y="${y + 4}" width="14" height="14"/>`).join("");
+  return `<rect class="battery-shell" x="${x + 1}" y="${y + 1}" width="164" height="20" rx="3" fill="none" stroke-width="2"/>
+    <rect class="battery-segment filled" x="${x + 167}" y="${y + 6}" width="4" height="10"/>${cells}`;
 }
 
 function renderStocks(data: DashboardData): string {
@@ -164,16 +200,21 @@ function documentSvg(title: string, active: DisplayPageId, data: DashboardData, 
       .meta { font-size: 13px; fill: ${gray}; }
       .body { font-size: 18px; }
       .overview-symbol { font-size: 20px; font-weight: 700; }
-      .overview-usage { font-size: 36px; font-weight: 700; letter-spacing: -1px; }
-      .battery-number { font-size: 48px; font-weight: 700; letter-spacing: -2px; }
+      .dial-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
+      .dial-unit { font-size: 18px; letter-spacing: 0; }
+      .battery-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
       .device-label { font-size: 18px; font-weight: 700; }
       .battery-segment.filled { fill: ${ink}; }
-      .battery-segment.empty { fill: #dddddd; }
+      .battery-shell { stroke: ${ink}; }
       .battery-muted .battery-number, .battery-muted .battery-segment.filled { fill: ${gray}; }
-      .battery-muted .device-icon { stroke: ${gray}; }
+      .battery-muted .device-icon, .battery-muted .battery-shell { stroke: ${gray}; }
       .battery-low text, .battery-low .battery-segment.filled { fill: #ffffff; }
-      .battery-low .battery-segment.empty { fill: ${gray}; }
-      .battery-low .device-icon { stroke: #ffffff; }
+      .battery-low .device-icon, .battery-low .battery-shell { stroke: #ffffff; }
+      .health-line { font-size: 13px; }
+      .health-bad text { fill: #ffffff; }
+      .health-bad .health-icon { stroke: #ffffff; }
+      .health-stale text, .health-none text { fill: ${gray}; }
+      .health-stale .health-icon, .health-none .health-icon { stroke: ${gray}; }
       .footer { font-size: 11px; fill: ${gray}; }
       .nav { font-size: 10px; font-weight: 700; }
       .selected { fill: #ffffff; }
@@ -196,18 +237,6 @@ function text(x: number, y: number, value: string, style: string, anchor = "star
 
 function line(x1: number, y1: number, x2: number, y2: number, color: string, width = 1): string {
   return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}"/>`;
-}
-
-function capacityBar(x: number, y: number, width: number, value: number, segments = width <= 120 ? 10 : 20): string {
-  const gap = 4;
-  const segment = (width - gap * (segments - 1)) / segments;
-  const clamped = Math.max(0, Math.min(100, value));
-  return Array.from({ length: segments }, (_, i) => {
-    const fill = Math.max(0, Math.min(1, clamped / (100 / segments) - i));
-    const sx = x + i * (segment + gap);
-    return `<rect x="${sx}" y="${y}" width="${segment}" height="14" fill="#ffffff" stroke="${light}"/>
-      ${fill > 0 ? `<rect x="${sx}" y="${y}" width="${segment * fill}" height="14" fill="${ink}"/>` : ""}`;
-  }).join("");
 }
 
 function sparkline(stock: StockQuote, x: number, y: number, width: number, height: number): string {

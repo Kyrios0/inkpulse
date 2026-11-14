@@ -18,6 +18,7 @@ import {
 } from "../../../packages/contracts/src/activity.js";
 import type { PresenceState } from "./presence.js";
 import { parseBatteryReport, type BatteryReport } from "../../../packages/contracts/src/battery.js";
+import { parseHealthReport, type HealthReport } from "../../../packages/contracts/src/health.js";
 import type { RenderedPageSet } from "./renderer.js";
 
 export interface ServerOptions {
@@ -25,6 +26,7 @@ export interface ServerOptions {
   aiIngestToken?: string;
   onAiUsage?: (provider: "codex" | "claude", report: CodexUsageReport) => Promise<void>;
   onBattery?: (report: BatteryReport) => Promise<void>;
+  onHealth?: (report: HealthReport) => Promise<void>;
   // Awaited once per post after every part is handled, so the 204 follows any resulting render.
   onCollectorPost?: (activity: ActivityReport | undefined) => void | Promise<void>;
   presence?: () => PresenceState;
@@ -92,15 +94,18 @@ async function routeRequest(
     }
 
     try {
-      const { reports, activity, battery } = parseUsagePayload(await readJsonBody(request, 8_192), url.pathname);
+      const { reports, activity, battery, health } = parseUsagePayload(await readJsonBody(request, 8_192), url.pathname);
       if (battery && !options.onBattery) throw new SyntaxError("Battery ingest unavailable");
+      if (health && !options.onHealth) throw new SyntaxError("Health ingest unavailable");
       if (reports.some(([, report]) => Date.parse(report.measuredAt) > Date.now() + 5 * 60_000) ||
-          (battery && Date.parse(battery.measuredAt) > Date.now() + 5 * 60_000)) {
+          (battery && Date.parse(battery.measuredAt) > Date.now() + 5 * 60_000) ||
+          (health && Date.parse(health.measuredAt) > Date.now() + 5 * 60_000)) {
         sendJson(response, 400, { error: "measured_at_is_in_the_future" });
         return;
       }
       for (const [provider, report] of reports) await options.onAiUsage(provider, report);
       if (battery) await options.onBattery!(battery);
+      if (health) await options.onHealth!(health);
       await options.onCollectorPost?.(activity);
       response.writeHead(204, { "Cache-Control": "no-store" });
       response.end();
@@ -171,6 +176,7 @@ interface UsagePayload {
   reports: Array<["codex" | "claude", CodexUsageReport]>;
   activity?: ActivityReport;
   battery?: BatteryReport;
+  health?: HealthReport;
 }
 
 function parseUsagePayload(value: unknown, pathname: string): UsagePayload {
@@ -178,22 +184,24 @@ function parseUsagePayload(value: unknown, pathname: string): UsagePayload {
     return { reports: [["claude", parseCodexUsageReport(value)]] };
   }
   if (value && typeof value === "object" && "reports" in value) {
-    const batch = value as { schemaVersion?: unknown; reports?: unknown; activity?: unknown; battery?: unknown };
+    const batch = value as { schemaVersion?: unknown; reports?: unknown; activity?: unknown; battery?: unknown; health?: unknown };
     if (batch.schemaVersion !== 1 || !batch.reports || typeof batch.reports !== "object" || Array.isArray(batch.reports)) {
       throw new SyntaxError("Invalid AI usage batch");
     }
     const activity = batch.activity === undefined ? undefined : parseActivityReport(batch.activity);
     const battery = batch.battery === undefined ? undefined : parseBatteryReport(batch.battery);
+    const health = batch.health === undefined ? undefined : parseHealthReport(batch.health);
     const reports = batch.reports as Record<string, unknown>;
     const providers = Object.keys(reports);
     // An activity-only batch keeps presence current when no provider has a reading.
-    if ((!providers.length && !activity && !battery) || providers.some(provider => provider !== "codex" && provider !== "claude")) {
+    if ((!providers.length && !activity && !battery && !health) || providers.some(provider => provider !== "codex" && provider !== "claude")) {
       throw new SyntaxError("Invalid AI usage provider");
     }
     return {
       reports: providers.map(provider => [provider as "codex" | "claude", parseCodexUsageReport(reports[provider])]),
       ...(activity ? { activity } : {}),
       ...(battery ? { battery } : {}),
+      ...(health ? { health } : {}),
     };
   }
   // Older collectors sent a single Codex report to this route.
@@ -228,7 +236,8 @@ function isValidationError(error: unknown): boolean {
     error instanceof Error &&
     (error.message.startsWith("Invalid Codex") ||
       error.message.startsWith("Codex usage window") ||
-      error.message === "Invalid activity report" || error.message === "Invalid battery report")
+      error.message === "Invalid activity report" || error.message === "Invalid battery report" ||
+      error.message === "Invalid health report")
   );
 }
 

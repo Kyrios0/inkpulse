@@ -46,7 +46,7 @@ support `ETag`/`If-None-Match`. Only the latest set is served, so a stale versio
 bytes; the firmware rejects the digest mismatch and retries on the next check.
 
 Pages avoid pixels that change without new data: headers show the date, stock footers show the quote
-time, stale labels show a fixed time, AI percentages move in 1% steps, and batteries in 10% buckets.
+time, stale labels show a fixed time, AI percentages move in 1% steps, and batteries in 10% buckets, PC health in 10% CPU steps and whole days.
 
 ## Presence and redraw hold
 
@@ -55,7 +55,7 @@ Older firmware ignores these schema-1 fields:
 - `presence`: `present`, `away`, or `unknown`. `unknown` means tracking is off (`INKPULSE_PRESENCE_HOLD=off`
   or no ingest token) and never holds.
 - `holdRedraws`: hold changed pages while away, except for 180 s after the displayed AI values change
-  (`INKPULSE_AI_RELEASE_SECONDS`). Battery changes never release it.
+  (`INKPULSE_AI_RELEASE_SECONDS`). Battery and PC-health changes never release it.
 - `awayRedrawSeconds`: while held, still show a changed page once this long after the last redraw
   (default 3600; `0` holds fully).
 
