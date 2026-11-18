@@ -65,7 +65,7 @@ foreground app (from `GetForegroundWindow`) is flagged and never counts as a hog
 | Status | When |
 | --- | --- |
 | `bad` | A non-foreground process stays at or above the limit for the configured cycles |
-| `warn` | Context switches stay above the limit for the configured cycles, or uptime exceeds the limit |
+| `warn` | Context switches stay above the limit for the configured cycles (then stay warned until they fall below the exit limit for the exit cycles), or uptime exceeds the limit |
 | `ok` | Neither |
 
 | Variable (PC `.env.local`) | Default | Meaning |
@@ -76,6 +76,8 @@ foreground app (from `GetForegroundWindow`) is flagged and never counts as a hog
 | `INKPULSE_HEALTH_PROCESS_CYCLES` | 3 | Consecutive cycles for a hog |
 | `INKPULSE_HEALTH_SWITCHES_PER_SECOND` | 100000 | Context-switch limit |
 | `INKPULSE_HEALTH_SWITCH_CYCLES` | 3 | Consecutive cycles for switches |
+| `INKPULSE_HEALTH_SWITCH_EXIT_PER_SECOND` | 60000 | Switches must fall below this to clear the warning |
+| `INKPULSE_HEALTH_SWITCH_EXIT_CYCLES` | 5 | Consecutive calm cycles to clear the warning |
 | `INKPULSE_HEALTH_UPTIME_DAYS` | 7 | Uptime that warns |
 
 The server (`INKPULSE_HEALTH_STALE_SECONDS`, default 180) shows a gray `Last reading <time>` tile when the

@@ -51,6 +51,19 @@ test("sustained context switches and long uptime warn without naming an offender
   assert.deepEqual([old.status, old.reasons], ["warn", ["uptime"]]);
 });
 
+test("the switches warning latches through brief dips and clears only after a sustained calm", () => {
+  let streaks = defaultStreaks();
+  const run = (switches: number) => {
+    const result = classifyHealth({ ...quiet, contextSwitchesPerSecond: switches }, undefined, streaks, thresholds);
+    streaks = result.streaks;
+    return result.status;
+  };
+  assert.deepEqual([150_000, 150_000, 150_000].map(run), ["ok", "ok", "warn"]);
+  assert.deepEqual([90_000, 20_000, 150_000, 70_000, 20_000].map(run), ["warn", "warn", "warn", "warn", "warn"]);
+  assert.deepEqual([20_000, 20_000, 20_000, 20_000].map(run), ["warn", "warn", "warn", "ok"]);
+  assert.deepEqual([90_000, 90_000].map(run), ["ok", "ok"]);
+});
+
 test("thresholds come from the environment and reject bad values", () => {
   assert.equal(healthThresholds({ INKPULSE_HEALTH_PROCESS_PERCENT: "50", INKPULSE_HEALTH_UPTIME_DAYS: "3" })
     .uptimeSeconds, 3 * 86_400);
@@ -71,7 +84,7 @@ test("helper output parses into per-image maxima and ignores unusable instances"
 
 test("reports carry only image names, and names can be hidden", () => {
   const sample = { ...quiet, processes: [{ name: "crosvm", percentOfCore: 96.4 }, { name: "dwm", percentOfCore: 12 }] };
-  const streaks = { processes: { crosvm: 2 }, switches: 0 };
+  const streaks = { ...defaultStreaks(), processes: { crosvm: 2 } };
   const shown = buildHealthReport(sample, "dwm", streaks, thresholds, false).report;
   assert.deepEqual(shown.processes, [
     { name: "crosvm", percentOfCore: 96, foreground: false, flagged: true },

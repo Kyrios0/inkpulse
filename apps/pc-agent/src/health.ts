@@ -9,12 +9,16 @@ export interface HealthThresholds {
   processCycles: number;
   switchesPerSecond: number;
   switchCycles: number;
+  switchExitPerSecond: number;
+  switchExitCycles: number;
   uptimeSeconds: number;
 }
 
 export interface HealthStreaks {
   processes: Record<string, number>;
   switches: number;
+  switchesActive: boolean;
+  switchesQuiet: number;
 }
 
 export interface HealthSample {
@@ -28,7 +32,7 @@ export interface HealthSample {
   processes: Array<{ name: string; percentOfCore: number }>;
 }
 
-export const defaultStreaks = (): HealthStreaks => ({ processes: {}, switches: 0 });
+export const defaultStreaks = (): HealthStreaks => ({ processes: {}, switches: 0, switchesActive: false, switchesQuiet: 0 });
 
 export function healthThresholds(env: NodeJS.ProcessEnv = process.env): HealthThresholds {
   const integer = (name: string, fallback: number, minimum: number, maximum: number) => {
@@ -41,6 +45,8 @@ export function healthThresholds(env: NodeJS.ProcessEnv = process.env): HealthTh
     processCycles: integer("INKPULSE_HEALTH_PROCESS_CYCLES", 3, 1, 60),
     switchesPerSecond: integer("INKPULSE_HEALTH_SWITCHES_PER_SECOND", 100_000, 1_000, 10_000_000),
     switchCycles: integer("INKPULSE_HEALTH_SWITCH_CYCLES", 3, 1, 60),
+    switchExitPerSecond: integer("INKPULSE_HEALTH_SWITCH_EXIT_PER_SECOND", 60_000, 500, 10_000_000),
+    switchExitCycles: integer("INKPULSE_HEALTH_SWITCH_EXIT_CYCLES", 5, 1, 120),
     uptimeSeconds: integer("INKPULSE_HEALTH_UPTIME_DAYS", 7, 1, 365) * 86_400,
   };
 }
@@ -52,11 +58,13 @@ export function baseProcessName(instance: string): string {
 const ignoredInstances = new Set(["_total", "idle", "system", "memory compression", "typeperf"]);
 
 // Sustained hogs (non-foreground process over the limit for N cycles) are bad; the rest only warn.
+// The switches warning latches: it enters after N busy cycles and clears only after M cycles below a lower limit.
 export function classifyHealth(sample: HealthSample, foreground: string | undefined, previous: HealthStreaks,
   thresholds: HealthThresholds): { status: HealthStatus; reasons: HealthReason[]; streaks: HealthStreaks;
     flagged: Set<string> } {
   const foregroundName = foreground?.toLowerCase();
-  const streaks: HealthStreaks = { processes: {}, switches: 0 };
+  const streaks: HealthStreaks = { processes: {}, switches: 0, switchesActive: previous.switchesActive,
+    switchesQuiet: previous.switchesQuiet };
   const flagged = new Set<string>();
   for (const process of sample.processes) {
     const key = process.name.toLowerCase();
@@ -65,9 +73,20 @@ export function classifyHealth(sample: HealthSample, foreground: string | undefi
     if (streaks.processes[key]! >= thresholds.processCycles) flagged.add(key);
   }
   streaks.switches = sample.contextSwitchesPerSecond > thresholds.switchesPerSecond ? previous.switches + 1 : 0;
+  if (!streaks.switchesActive) {
+    streaks.switchesActive = streaks.switches >= thresholds.switchCycles;
+    streaks.switchesQuiet = 0;
+  } else {
+    streaks.switchesQuiet = sample.contextSwitchesPerSecond < thresholds.switchExitPerSecond
+      ? previous.switchesQuiet + 1 : 0;
+    if (streaks.switchesQuiet >= thresholds.switchExitCycles) {
+      streaks.switchesActive = false;
+      streaks.switchesQuiet = 0;
+    }
+  }
   const reasons: HealthReason[] = [];
   if (flagged.size) reasons.push("process");
-  if (streaks.switches >= thresholds.switchCycles) reasons.push("switches");
+  if (streaks.switchesActive) reasons.push("switches");
   if (sample.uptimeSeconds > thresholds.uptimeSeconds) reasons.push("uptime");
   const status: HealthStatus = flagged.size ? "bad" : reasons.length ? "warn" : "ok";
   return { status, reasons, streaks, flagged };
