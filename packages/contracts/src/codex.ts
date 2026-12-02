@@ -13,6 +13,12 @@ export interface CodexUsageReport {
   measuredAt: string;
   timeZone?: string;
   windows: CodexUsageWindow[];
+  credits?: UsageCredits;
+}
+
+export interface UsageCredits {
+  usedPercent: number;
+  measuredAt: string;
 }
 
 export function parseCodexUsageReport(value: unknown): CodexUsageReport {
@@ -24,7 +30,8 @@ export function parseCodexUsageReport(value: unknown): CodexUsageReport {
     (report.timeZone !== undefined && !isTimeZone(report.timeZone)) ||
     !Array.isArray(report.windows) ||
     report.windows.length > 2 ||
-    !report.windows.every(isUsageWindow)
+    !report.windows.every(isUsageWindow) ||
+    (report.credits !== undefined && !isUsageCredits(report.credits))
   ) {
     throw new Error("Invalid Codex usage report");
   }
@@ -44,6 +51,13 @@ function isTimeZone(value: unknown): value is string {
   } catch {
     return false;
   }
+}
+
+function isUsageCredits(value: unknown): value is UsageCredits {
+  if (!isRecord(value)) return false;
+  const credits = value as Partial<UsageCredits>;
+  return typeof credits.usedPercent === "number" && Number.isFinite(credits.usedPercent) &&
+    credits.usedPercent >= 0 && credits.usedPercent <= 100 && isIsoDate(credits.measuredAt);
 }
 
 function isUsageWindow(value: unknown): value is CodexUsageWindow {

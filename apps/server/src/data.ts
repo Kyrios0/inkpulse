@@ -9,12 +9,13 @@ export interface StockQuote {
   updatedAt: string;
 }
 
-import type { CodexUsageWindow } from "../../../packages/contracts/src/codex.js";
+import type { CodexUsageWindow, UsageCredits } from "../../../packages/contracts/src/codex.js";
 import type { BatteryReport } from "../../../packages/contracts/src/battery.js";
 import type { HealthReport } from "../../../packages/contracts/src/health.js";
 
 export interface CodexUsage {
   windows: CodexUsageWindow[];
+  credits?: UsageCredits;
   measuredAt: string;
   receivedAt: string | null;
   collectorOnline: boolean;
@@ -91,6 +92,7 @@ export function createMockDashboardData(
         { id: "secondary", label: "Weekly window", usedPercent: 48, windowDurationMinutes: 10_080,
           resetsAt: null },
       ],
+      credits: { usedPercent: 41.36, measuredAt: generatedAt },
     },
     codex: {
       collectorOnline: true,

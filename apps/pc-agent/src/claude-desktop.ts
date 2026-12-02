@@ -28,7 +28,16 @@ export function normalizeClaudeHistory(value: unknown, now = new Date()): UsageR
     windows.push({ id, label, usedPercent: used, windowDurationMinutes: duration, resetsAt: null });
   }
   if (!windows.length) return undefined;
-  return { schemaVersion: 1, measuredAt: new Date(latest.t as number).toISOString(), windows };
+  const report: UsageReport = { schemaVersion: 1, measuredAt: new Date(latest.t as number).toISOString(), windows };
+  // Desktop records extra-usage ("Usage credits") utilization only on its hourly spend fetch, so most samples lack it.
+  const creditSample = samples.filter(s => (s.u as Record<string, unknown>).xu != null)
+    .reduce<typeof latest | undefined>((a, b) => !a || (b.t as number) > (a.t as number) ? b : a, undefined);
+  if (creditSample) {
+    const used = (creditSample.u as Record<string, unknown>).xu;
+    if (typeof used !== "number" || !Number.isFinite(used) || used < 0) throw new Error("Invalid Claude credit percentage");
+    report.credits = { usedPercent: Math.min(100, used), measuredAt: new Date(creditSample.t as number).toISOString() };
+  }
+  return report;
 }
 
 export async function readClaudeUsage(): Promise<UsageReport | undefined> {

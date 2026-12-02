@@ -14,9 +14,20 @@ test("Claude Desktop selects the latest sample and exports only usage metrics", 
   assert.equal(result.measuredAt, new Date(timestamp).toISOString());
   assert.deepEqual(result.windows.map(w => [w.id, w.usedPercent, w.resetsAt]),
     [["primary", 17, null], ["secondary", 12, null]]);
-  assert.deepEqual(Object.keys(result).sort(), ["measuredAt", "schemaVersion", "windows"]);
+  assert.deepEqual(Object.keys(result).sort(), ["credits", "measuredAt", "schemaVersion", "windows"]);
   assert.ok(!JSON.stringify(result).includes("test-account"));
-  assert.ok(!JSON.stringify(result).includes("xu"));
+});
+
+test("Claude Desktop takes usage credits from the newest sample that recorded them", () => {
+  const timestamp = now.getTime() - 900_000;
+  const result = normalizeClaudeHistory({ version: 2, samples: [
+    sample(timestamp - 3_600_000, { fh: 5, sd: 10, xu: 41.36 }),
+    sample(timestamp - 7_200_000, { fh: 5, sd: 10, xu: 12 }),
+    sample(timestamp, { fh: 17, sd: 12 }),
+  ] }, now)!;
+  assert.deepEqual(result.credits, { usedPercent: 41.36, measuredAt: new Date(timestamp - 3_600_000).toISOString() });
+  assert.equal(normalizeClaudeHistory({ version: 2, samples: [sample(timestamp, { fh: 1 })] }, now)!.credits, undefined);
+  assert.throws(() => normalizeClaudeHistory({ version: 2, samples: [sample(timestamp, { fh: 1, xu: "9" })] }, now));
 });
 
 test("Claude Desktop distinguishes missing data, zero usage and invalid history", () => {

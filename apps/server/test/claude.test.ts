@@ -28,6 +28,7 @@ test("AI ingest accepts a combined Codex and Claude batch with one write token",
   assert.equal((await put("ai-usage", batch)).status, 204);
   assert.deepEqual(accepted, [["codex", codexReport], ["claude", report]]);
   assert.equal((await put("ai-usage", { ...batch, reports: { ...batch.reports, claude: { ...report, windows: [{ ...report.windows[0], usedPercent: 101 }] } } })).status, 400);
+  assert.equal((await put("ai-usage", { ...batch, reports: { ...batch.reports, claude: { ...report, credits: { usedPercent: 101, measuredAt: report.measuredAt } } } })).status, 400);
   assert.equal(accepted.length, 2);
   assert.equal((await put("ai-usage", { ...batch, reports: { other: report } })).status, 400);
   assert.equal((await fetch(base + "/api/v1/display/manifest", { headers: { Authorization: "Bearer ai-usage" } })).status, 401);

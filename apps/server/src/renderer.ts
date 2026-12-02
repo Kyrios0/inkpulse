@@ -74,9 +74,10 @@ export function renderOverview(data: DashboardData): string {
         ${text(cx, 247, i ? "WEEKLY" : "5-HOUR", "label", "middle")}
         ${window?.resetsAt ? text(cx, 266, "Resets " + formatReset(window.resetsAt, data.timeZone), "meta", "middle") : ""}`;
     }).join("");
+    const credits = name === "Claude" ? creditsChip(x, report?.credits ? percent(100 - report.credits.usedPercent) : null) : "";
     return `${text(x, 99, name, "overview-symbol")}
       ${text(x + 364, 99, status, status === "% LEFT" ? "label" : "meta", "end")}
-      ${line(x, 108, x + 364, 108, ink)}${dials}`;
+      ${line(x, 108, x + 364, 108, ink)}${dials}${credits}`;
   }).join("");
   return documentSvg("At a glance", "overview", data,
     `${usage}
@@ -88,18 +89,25 @@ export function renderOverview(data: DashboardData): string {
     "AI capacity, batteries & PC health");
 }
 
-function dial(cx: number, cy: number, value: number | null): string {
-  const radius = 60;
+function creditsChip(x: number, value: number | null): string {
+  return `${dial(x + 108, 92, value, { radius: 9, track: 2, bar: 4, numberClass: "", unitClass: "", dy: 0 })}
+    ${text(x + 122, 97, "CREDITS " + (value === null ? "—" : `${value}%`), "mini-label")}`;
+}
+
+function dial(cx: number, cy: number, value: number | null,
+  size = { radius: 60, track: 4, bar: 16, numberClass: "dial-number", unitClass: "dial-unit", dy: 14 }): string {
+  const { radius } = size;
   const point = (degrees: number) => {
     const angle = degrees * Math.PI / 180;
     return `${(cx + radius * Math.cos(angle)).toFixed(1)},${(cy + radius * Math.sin(angle)).toFixed(1)}`;
   };
-  const arc = (sweep: number, color: string, width: number) =>
-    `<path d="M${point(135)} A${radius} ${radius} 0 ${sweep > 180 ? 1 : 0} 1 ${point(135 + sweep)}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+  const arc = (sweep: number, stroke: string, width: number) =>
+    `<path d="M${point(135)} A${radius} ${radius} 0 ${sweep > 180 ? 1 : 0} 1 ${point(135 + sweep)}" fill="none" stroke="${stroke}" stroke-width="${width}"/>`;
   const sweep = value === null ? 0 : 270 * Math.max(0, Math.min(100, value)) / 100;
-  return `${arc(270, light, 4)}
-    ${sweep > 0 ? arc(sweep, ink, 16) : ""}
-    <text x="${cx}" y="${cy + 14}" text-anchor="middle" class="dial-number">${value === null ? "—" : `${value}<tspan class="dial-unit">%</tspan>`}</text>`;
+  const number = value === null ? "—" : `${value}<tspan class="${size.unitClass}">%</tspan>`;
+  return `${arc(270, light, size.track)}
+    ${sweep > 0 ? arc(sweep, ink, size.bar) : ""}
+    ${size.numberClass ? `<text x="${cx}" y="${cy + size.dy}" text-anchor="middle" class="${size.numberClass}">${number}</text>` : ""}`;
 }
 
 function renderHealthTile(tile: HealthTile, x: number, y: number, timeZone: string): string {
@@ -166,7 +174,7 @@ function providers(data: DashboardData): Array<[string, CodexUsage | undefined]>
 // No relative ages or clocks: they change pixels, and so the page version, without new information.
 function usageStatus(usage: CodexUsage | undefined, timeZone: string): string {
   if (!usage?.windows.length) return "Awaiting measurement";
-  return usage.collectorOnline ? "Live" : "Last reading " + formatTimestamp(usage.measuredAt, timeZone);
+  return usage.collectorOnline ? "Live" : "As of " + formatTimestamp(usage.measuredAt, timeZone);
 }
 
 // The AI values exactly as displayed; changes only when a rendered number, bar, or reset time does.
@@ -175,7 +183,7 @@ export function aiUsageFingerprint(data: DashboardData): string {
     (["primary", "secondary"] as const).map(id => {
       const window = usage?.windows.find(w => w.id === id);
       return window ? [remaining(window), window.resetsAt ? formatReset(window.resetsAt, data.timeZone) : null] : null;
-    })]));
+    }), usage?.credits ? percent(100 - usage.credits.usedPercent) : null]));
 }
 
 
@@ -201,6 +209,7 @@ function documentSvg(title: string, active: DisplayPageId, data: DashboardData, 
       .body { font-size: 18px; }
       .overview-symbol { font-size: 20px; font-weight: 700; }
       .dial-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
+      .mini-label { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
       .dial-unit { font-size: 18px; letter-spacing: 0; }
       .battery-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
       .device-label { font-size: 18px; font-weight: 700; }

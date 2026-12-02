@@ -26,7 +26,7 @@ variables still work; an ingest URL ending in `/api/v1/metrics` maps to the `/co
 | Source | Reads | Notes |
 | --- | --- | --- |
 | Codex | Local App Server via the CLI sign-in | Percentages, window lengths, reset times |
-| Claude Desktop | `plan-usage-history.json` v2 (`t`, `u.fh`, `u.sd`) | Newest sample only; no reset times |
+| Claude Desktop | `plan-usage-history.json` v2 (`t`, `u.fh`, `u.sd`, `u.xu`) | Newest sample only; no reset times |
 | Batteries | Windows Hands-Free HF/AG device properties | Connected devices only |
 | PC health | Windows PDH counters via one long-lived hidden PowerShell | Windows only; English counter names |
 
@@ -36,6 +36,10 @@ Claude Desktop samples about every 15 minutes, so faster polling can't help; its
 30 minutes. Windows paths are auto-discovered; `INKPULSE_CLAUDE_USAGE_FILE` overrides them (macOS/Linux
 paths are unverified). Multiple histories, multiple organizations, or an unknown schema are rejected,
 and the server keeps its previous snapshot.
+
+Usage credits (`u.xu`, Desktop's extra-usage utilization: percent of the monthly spend limit) are only
+written on Desktop's hourly spend fetch, so they come from the newest sample that has them. Dollar
+amounts never reach disk and are not shown.
 
 ## Batteries
 
