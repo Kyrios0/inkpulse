@@ -74,10 +74,9 @@ export function renderOverview(data: DashboardData): string {
         ${text(cx, 247, i ? "WEEKLY" : "5-HOUR", "label", "middle")}
         ${window?.resetsAt ? text(cx, 266, "Resets " + formatReset(window.resetsAt, data.timeZone), "meta", "middle") : ""}`;
     }).join("");
-    const credits = name === "Claude" ? creditsChip(x, report?.credits ? percent(100 - report.credits.usedPercent) : null) : "";
     return `${text(x, 99, name, "overview-symbol")}
       ${text(x + 364, 99, status, status === "% LEFT" ? "label" : "meta", "end")}
-      ${line(x, 108, x + 364, 108, ink)}${dials}${credits}`;
+      ${line(x, 108, x + 364, 108, ink)}${dials}`;
   }).join("");
   return documentSvg("At a glance", "overview", data,
     `${usage}
@@ -87,11 +86,6 @@ export function renderOverview(data: DashboardData): string {
      ${batteryTiles}
      ${renderHealthTile(healthTile(data), columnX(3), tileY, data.timeZone)}`,
     "AI capacity, batteries & PC health");
-}
-
-function creditsChip(x: number, value: number | null): string {
-  return `${dial(x + 108, 92, value, { radius: 9, track: 2, bar: 4, numberClass: "", unitClass: "", dy: 0 })}
-    ${text(x + 122, 97, "CREDITS " + (value === null ? "—" : `${value}%`), "mini-label")}`;
 }
 
 function dial(cx: number, cy: number, value: number | null,
@@ -168,7 +162,7 @@ function renderStocks(data: DashboardData): string {
 }
 
 function providers(data: DashboardData): Array<[string, CodexUsage | undefined]> {
-  return [["Codex", data.codex], ["Claude", data.claude]];
+  return [["Codex", data.codex], ["Gemini", data.gemini]];
 }
 
 // No relative ages or clocks: they change pixels, and so the page version, without new information.
@@ -209,7 +203,6 @@ function documentSvg(title: string, active: DisplayPageId, data: DashboardData, 
       .body { font-size: 18px; }
       .overview-symbol { font-size: 20px; font-weight: 700; }
       .dial-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
-      .mini-label { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
       .dial-unit { font-size: 18px; letter-spacing: 0; }
       .battery-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
       .device-label { font-size: 18px; font-weight: 700; }

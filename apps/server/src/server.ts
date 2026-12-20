@@ -24,7 +24,7 @@ import type { RenderedPageSet } from "./renderer.js";
 export interface ServerOptions {
   displayToken?: string;
   aiIngestToken?: string;
-  onAiUsage?: (provider: "codex" | "claude", report: CodexUsageReport) => Promise<void>;
+  onAiUsage?: (provider: "codex" | "gemini", report: CodexUsageReport) => Promise<void>;
   onBattery?: (report: BatteryReport) => Promise<void>;
   onHealth?: (report: HealthReport) => Promise<void>;
   // Awaited once per post after every part is handled, so the 204 follows any resulting render.
@@ -73,7 +73,7 @@ async function routeRequest(
     return;
   }
 
-  if (["/api/v1/metrics/ai", "/api/v1/metrics/codex", "/api/v1/metrics/claude"].includes(url.pathname)) {
+  if (["/api/v1/metrics/ai", "/api/v1/metrics/codex", "/api/v1/metrics/gemini"].includes(url.pathname)) {
     if (request.method !== "PUT") {
       response.setHeader("Allow", "PUT");
       sendJson(response, 405, { error: "method_not_allowed" });
@@ -173,15 +173,15 @@ async function routeRequest(
 }
 
 interface UsagePayload {
-  reports: Array<["codex" | "claude", CodexUsageReport]>;
+  reports: Array<["codex" | "gemini", CodexUsageReport]>;
   activity?: ActivityReport;
   battery?: BatteryReport;
   health?: HealthReport;
 }
 
 function parseUsagePayload(value: unknown, pathname: string): UsagePayload {
-  if (pathname === "/api/v1/metrics/claude") {
-    return { reports: [["claude", parseCodexUsageReport(value)]] };
+  if (pathname === "/api/v1/metrics/gemini") {
+    return { reports: [["gemini", parseCodexUsageReport(value)]] };
   }
   if (value && typeof value === "object" && "reports" in value) {
     const batch = value as { schemaVersion?: unknown; reports?: unknown; activity?: unknown; battery?: unknown; health?: unknown };
@@ -194,11 +194,11 @@ function parseUsagePayload(value: unknown, pathname: string): UsagePayload {
     const reports = batch.reports as Record<string, unknown>;
     const providers = Object.keys(reports);
     // An activity-only batch keeps presence current when no provider has a reading.
-    if ((!providers.length && !activity && !battery && !health) || providers.some(provider => provider !== "codex" && provider !== "claude")) {
+    if ((!providers.length && !activity && !battery && !health) || providers.some(provider => provider !== "codex" && provider !== "gemini")) {
       throw new SyntaxError("Invalid AI usage provider");
     }
     return {
-      reports: providers.map(provider => [provider as "codex" | "claude", parseCodexUsageReport(reports[provider])]),
+      reports: providers.map(provider => [provider as "codex" | "gemini", parseCodexUsageReport(reports[provider])]),
       ...(activity ? { activity } : {}),
       ...(battery ? { battery } : {}),
       ...(health ? { health } : {}),

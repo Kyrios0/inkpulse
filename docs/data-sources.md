@@ -4,7 +4,7 @@
 npm run build
 npm run collect:ai                       # watch loop: upload, then wait 60 s
 npm run collect:codex:once -- --dry-run  # print Codex usage; no upload
-npm run collect:claude:check             # print Claude Desktop usage; no upload
+npm run collect:gemini:check             # print Gemini (Antigravity) usage; no upload
 npm run collect:battery:check            # print Bluetooth batteries; no upload
 npm run collect:health:check             # print one PC health sample; no upload
 ```
@@ -26,20 +26,17 @@ variables still work; an ingest URL ending in `/api/v1/metrics` maps to the `/co
 | Source | Reads | Notes |
 | --- | --- | --- |
 | Codex | Local App Server via the CLI sign-in | Percentages, window lengths, reset times |
-| Claude Desktop | `plan-usage-history.json` v2 (`t`, `u.fh`, `u.sd`, `u.xu`) | Newest sample only; no reset times |
+| Gemini | Antigravity CLI `agy usage --json` | Live 5-hour and weekly quotas with reset times |
 | Batteries | Windows Hands-Free HF/AG device properties | Connected devices only |
 | PC health | Windows PDH counters via one long-lived hidden PowerShell | Windows only; English counter names |
 
 Codex readings older than 180 s show `Last reading <time>`; `Live` means recent collection, not activity.
 
-Claude Desktop samples about every 15 minutes, so faster polling can't help; its stale threshold is
-30 minutes. Windows paths are auto-discovered; `INKPULSE_CLAUDE_USAGE_FILE` overrides them (macOS/Linux
-paths are unverified). Multiple histories, multiple organizations, or an unknown schema are rejected,
-and the server keeps its previous snapshot.
-
-Usage credits (`u.xu`, Desktop's extra-usage utilization: percent of the monthly spend limit) are only
-written on Desktop's hourly spend fetch, so they come from the newest sample that has them. Dollar
-amounts never reach disk and are not shown.
+Gemini uses Antigravity CLI's non-interactive `agy usage --json` subcommand (no turn, zero tokens),
+reading only the `Gemini Models` pool (`gemini-5h` and `gemini-weekly`; third-party pools are ignored).
+On Windows it checks `%LOCALAPPDATA%\agy\bin\agy.exe` before `PATH`; `INKPULSE_AGY_COMMAND` overrides the
+executable path. Its stale threshold is 180 s (matching Codex). `agy usage --json` exposes no credits
+balance, so only the two quota dials and reset times are shown.
 
 ## Batteries
 

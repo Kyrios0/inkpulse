@@ -1,5 +1,5 @@
 import { readCodexUsage } from "./codex-app-server.js";
-import { readClaudeUsage } from "./claude-desktop.js";
+import { readGeminiUsage } from "./antigravity.js";
 import { ActivityProbe } from "./activity.js";
 import { readBatteryUsage } from "./battery.js";
 import { HealthProbe } from "./health.js";
@@ -18,7 +18,7 @@ if (dryRun && process.argv.includes("--health")) {
   health.stop();
 } else if (dryRun) {
   const report = process.argv.includes("--battery") ? await readBatteryUsage()
-    : process.argv.includes("--claude") ? await readClaudeUsage() : await readCodexUsage();
+    : process.argv.includes("--gemini") ? await readGeminiUsage() : await readCodexUsage();
   console.log(JSON.stringify(report ?? { status: "no_measurement" }, null, 2));
 } else {
   const ingestUrl = configuredValue("INKPULSE_AI_INGEST_URL", "INKPULSE_CODEX_INGEST_URL");
@@ -63,14 +63,14 @@ if (dryRun && process.argv.includes("--health")) {
 async function publishAllUsage(metricsUrl: string, ingestToken: string, probe: ActivityProbe, healthProbe: HealthProbe): Promise<void> {
   const activityRead = probe.read();
   const [results, activity, [batteryResult], [healthResult]] = await Promise.all([
-    Promise.allSettled([readCodexUsage(), readClaudeUsage()]),
+    Promise.allSettled([readCodexUsage(), readGeminiUsage()]),
     activityRead,
     Promise.allSettled([readBatteryUsage()]),
     Promise.allSettled([activityRead.then(() => healthProbe.read(probe.foreground))]),
   ]);
-  const reports: Partial<Record<"codex" | "claude", UsageReport>> = {};
+  const reports: Partial<Record<"codex" | "gemini", UsageReport>> = {};
   const errors: string[] = [];
-  for (const [index, provider] of (["codex", "claude"] as const).entries()) {
+  for (const [index, provider] of (["codex", "gemini"] as const).entries()) {
     const result = results[index]!;
     if (result.status === "rejected") {
       errors.push(result.reason instanceof Error ? result.reason.message : `${provider} collection failed`);

@@ -18,8 +18,8 @@ changes need a server deploy, not a flash. The firmware stays awake; deep sleep 
 
 ## Data and failures
 
-- Adapters isolate external formats: Codex via the local App Server (`account/rateLimits/read`); Claude
-  and batteries via local caches and device properties.
+- Adapters isolate external formats: Codex via the local App Server (`account/rateLimits/read`); Gemini
+  via the Antigravity CLI (`agy usage --json`); batteries via Windows device properties.
 - Presence uses Windows `GetLastInputInfo` and `WTSQuerySessionInformation`, which only work in the
   signed-in session; only `present`/`away`/`transition` leaves the PC.
 - Caches keep the last good reading through collection failures, with source time and receipt time kept apart.

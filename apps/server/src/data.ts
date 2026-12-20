@@ -32,7 +32,7 @@ export interface DashboardData {
   stocks: StockQuote[];
   stockSource: StockSourceStatus;
   codex: CodexUsage;
-  claude?: CodexUsage;
+  gemini?: CodexUsage;
   battery?: BatteryReport & { collectorOnline: boolean };
   health?: HealthReport & { collectorOnline: boolean };
   generatedAt: string;
@@ -82,17 +82,16 @@ export function createMockDashboardData(
         82.1, 82.3, 82.2, 82.4, 82.3, 82.5, 82.54,
       ], generatedAt),
     ],
-    claude: {
+    gemini: {
       collectorOnline: true,
       measuredAt: generatedAt,
       receivedAt: generatedAt,
       windows: [
         { id: "primary", label: "5-hour window", usedPercent: 22, windowDurationMinutes: 300,
-          resetsAt: null },
+          resetsAt: new Date(now.getTime() + 1.8 * 60 * 60 * 1000).toISOString() },
         { id: "secondary", label: "Weekly window", usedPercent: 48, windowDurationMinutes: 10_080,
-          resetsAt: null },
+          resetsAt: new Date(now.getTime() + 5.4 * 24 * 60 * 60 * 1000).toISOString() },
       ],
-      credits: { usedPercent: 41.36, measuredAt: generatedAt },
     },
     codex: {
       collectorOnline: true,

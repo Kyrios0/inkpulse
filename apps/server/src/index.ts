@@ -32,7 +32,7 @@ const stockRefreshSeconds = envSeconds("INKPULSE_STOCK_REFRESH_SECONDS", 900, 60
 const displayRefreshSeconds = envSeconds("INKPULSE_DISPLAY_REFRESH_SECONDS", 60, 60, 86_400);
 const codexStaleSeconds = envSeconds("INKPULSE_CODEX_STALE_SECONDS", 180, 60, 86_400);
 const healthStaleSeconds = envSeconds("INKPULSE_HEALTH_STALE_SECONDS", 180, 60, 86_400);
-const claudeStaleSeconds = envSeconds("INKPULSE_CLAUDE_STALE_SECONDS", 1_800, 60, 86_400);
+const geminiStaleSeconds = envSeconds("INKPULSE_GEMINI_STALE_SECONDS", 180, 60, 86_400);
 // 0 keeps the panel fully held while away; otherwise a changed page may still show once per interval.
 const awayRedrawSeconds = process.env.INKPULSE_AWAY_REDRAW_SECONDS?.trim() === "0"
   ? 0 : envSeconds("INKPULSE_AWAY_REDRAW_SECONDS", 3_600, 600, 86_400);
@@ -48,7 +48,7 @@ const presence = new PresenceTracker({
   aiReleaseSeconds: envSeconds("INKPULSE_AI_RELEASE_SECONDS", defaultPresenceOptions.aiReleaseSeconds, 60, 3_600),
 });
 const codexCache = new CodexCache(resolve(dataDirectory, "codex.json"));
-const claudeCache = new CodexCache(resolve(dataDirectory, "claude.json"));
+const geminiCache = new CodexCache(resolve(dataDirectory, "gemini.json"));
 const batteryCache = new BatteryCache(resolve(dataDirectory, "battery.json"));
 const healthCache = new HealthCache(resolve(dataDirectory, "health.json"));
 const stockService = new StockService(new YahooChartProvider(),
@@ -56,11 +56,11 @@ const stockService = new StockService(new YahooChartProvider(),
 
 const mock = createMockDashboardData(new Date());
 const noUsage = { windows: [], measuredAt: mock.generatedAt, receivedAt: null, collectorOnline: false };
-let dashboardData: DashboardData = { ...mock, codex: noUsage, claude: noUsage,
+let dashboardData: DashboardData = { ...mock, codex: noUsage, gemini: noUsage,
   battery: { schemaVersion: 1, measuredAt: mock.generatedAt, devices: [], collectorOnline: false } };
 delete dashboardData.health;
 let codexSnapshot = await loadCache("Codex usage", codexCache);
-let claudeSnapshot = await loadCache("Claude usage", claudeCache);
+let geminiSnapshot = await loadCache("Gemini usage", geminiCache);
 let batterySnapshot = await loadCache("battery", batteryCache);
 let healthSnapshot = await loadCache("health", healthCache);
 const cachedStocks = await loadCache("stock", stockService);
@@ -74,7 +74,7 @@ const server = createInkPulseServer(() => pageSet, {
   ...(displayToken ? { displayToken } : {}),
   ...(aiIngestToken ? {
     aiIngestToken,
-    onAiUsage: (provider: "codex" | "claude", report: CodexUsageReport) => acceptUsage(report, provider),
+    onAiUsage: (provider: "codex" | "gemini", report: CodexUsageReport) => acceptUsage(report, provider),
     onBattery: (report: BatteryReport) => acceptBattery(report),
     onHealth: (report: HealthReport) => acceptHealth(report),
     onCollectorPost: (activity: ActivityReport | undefined) => finishCollectorPost(activity),
@@ -128,14 +128,14 @@ async function refreshStocks(): Promise<void> {
   }
 }
 
-async function acceptUsage(report: CodexUsageReport, provider: "codex" | "claude"): Promise<void> {
+async function acceptUsage(report: CodexUsageReport, provider: "codex" | "gemini"): Promise<void> {
   await serializeDashboardUpdate(async () => {
-    const snapshot = provider === "codex" ? codexSnapshot : claudeSnapshot;
+    const snapshot = provider === "codex" ? codexSnapshot : geminiSnapshot;
     if (snapshot && Date.parse(report.measuredAt) < Date.parse(snapshot.report.measuredAt)) return;
     const nextSnapshot: CodexCacheSnapshot = { schemaVersion: 1, receivedAt: new Date().toISOString(), report };
-    await (provider === "codex" ? codexCache : claudeCache).save(nextSnapshot);
+    await (provider === "codex" ? codexCache : geminiCache).save(nextSnapshot);
     if (provider === "codex") codexSnapshot = nextSnapshot;
-    else claudeSnapshot = nextSnapshot;
+    else geminiSnapshot = nextSnapshot;
   });
 }
 
@@ -168,7 +168,7 @@ async function finishCollectorPost(activity: ActivityReport | undefined): Promis
 async function rebuildPages(base: DashboardData): Promise<void> {
   let nextData = { ...base, generatedAt: new Date().toISOString() };
   if (codexSnapshot) nextData = applyUsageSnapshot(nextData, codexSnapshot, "codex");
-  if (claudeSnapshot) nextData = applyUsageSnapshot(nextData, claudeSnapshot, "claude");
+  if (geminiSnapshot) nextData = applyUsageSnapshot(nextData, geminiSnapshot, "gemini");
   if (batterySnapshot) nextData = applyBatterySnapshot(nextData, batterySnapshot);
   if (healthSnapshot) nextData = applyHealthSnapshot(nextData, healthSnapshot, new Date(), healthStaleSeconds);
   const nextPageSet = await renderPageSet(nextData);
@@ -187,8 +187,8 @@ function applyStockState(data: DashboardData, state: StockState): DashboardData 
   return { ...data, generatedAt: new Date().toISOString(), stocks: state.quotes, stockSource: state.source };
 }
 
-function applyUsageSnapshot(data: DashboardData, snapshot: CodexCacheSnapshot, provider: "codex" | "claude"): DashboardData {
-  const staleSeconds = provider === "codex" ? codexStaleSeconds : claudeStaleSeconds;
+function applyUsageSnapshot(data: DashboardData, snapshot: CodexCacheSnapshot, provider: "codex" | "gemini"): DashboardData {
+  const staleSeconds = provider === "codex" ? codexStaleSeconds : geminiStaleSeconds;
   return {
     ...data,
     [provider]: {

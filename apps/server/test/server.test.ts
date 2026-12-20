@@ -188,7 +188,7 @@ test("page versions do not change with the clock when the data is unchanged", as
     generatedAt: later,
     stockSource: { ...data.stockSource, fetchedAt: later },
     codex: { ...data.codex, measuredAt: later, receivedAt: later },
-    claude: { ...data.claude!, measuredAt: later, receivedAt: later },
+    gemini: { ...data.gemini!, measuredAt: later, receivedAt: later },
     battery: { ...data.battery!, measuredAt: later,
       devices: data.battery!.devices.map(device => ({ ...device, observedAt: later })) },
   });
@@ -220,10 +220,10 @@ test("a collector post finishes all parts before one awaited completion hook", a
     headers: { Authorization: "Bearer ingest", "Content-Type": "application/json" },
     body: JSON.stringify({ schemaVersion: 1, reports: {
       codex: { schemaVersion: 1, measuredAt, windows: data.codex.windows },
-      claude: { schemaVersion: 1, measuredAt, windows: data.claude!.windows },
+      gemini: { schemaVersion: 1, measuredAt, windows: data.gemini!.windows },
     } }),
   });
   assert.equal(response.status, 204);
   // The 204 arrives only after the single completion hook has finished.
-  assert.deepEqual(events, ["codex", "claude", "render"]);
+  assert.deepEqual(events, ["codex", "gemini", "render"]);
 });
