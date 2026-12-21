@@ -20,7 +20,7 @@ function samplePayload(groups: unknown, status = "SUCCESS") {
   };
 }
 
-test("Antigravity normalizes only Gemini Models quota buckets", () => {
+test("Antigravity normalizes Gemini Models and optional Claude/GPT 3p quota buckets", () => {
   const result = normalizeAntigravityUsage(samplePayload([
     {
       name: "Gemini Models",
@@ -50,7 +50,7 @@ test("Antigravity normalizes only Gemini Models quota buckets", () => {
   ]), now);
 
   assert.equal(result.measuredAt, now.toISOString());
-  assert.deepEqual(Object.keys(result).sort(), ["measuredAt", "schemaVersion", "windows"]);
+  assert.deepEqual(Object.keys(result).sort(), ["measuredAt", "schemaVersion", "thirdParty", "windows"]);
   assert.equal(result.windows.length, 2);
   assert.equal(result.windows[0]?.id, "primary");
   assert.equal(result.windows[0]?.label, "5-hour window");
@@ -60,6 +60,13 @@ test("Antigravity normalizes only Gemini Models quota buckets", () => {
   assert.equal(result.windows[1]?.label, "Weekly window");
   assert.ok(Math.abs(result.windows[1]!.usedPercent - 12) < 1e-9);
   assert.equal(result.windows[1]?.resetsAt, "2026-12-27T17:37:26.000Z");
+  assert.equal(result.thirdParty?.length, 2);
+  assert.equal(result.thirdParty?.[0]?.id, "primary");
+  assert.ok(Math.abs(result.thirdParty![0]!.usedPercent - 80) < 1e-9);
+  assert.equal(result.thirdParty?.[0]?.resetsAt, null);
+  assert.equal(result.thirdParty?.[1]?.id, "secondary");
+  assert.ok(Math.abs(result.thirdParty![1]!.usedPercent - 90) < 1e-9);
+  assert.equal(result.thirdParty?.[1]?.resetsAt, null);
   assert.ok(!JSON.stringify(result).includes("should-not-leak"));
   assert.ok(!JSON.stringify(result).includes("private text"));
 });
@@ -78,6 +85,7 @@ test("Antigravity handles missing reset time and single bucket", () => {
     windowDurationMinutes: 10_080,
     resetsAt: null,
   }]);
+  assert.equal(result.thirdParty, undefined);
 });
 
 test("Antigravity rejects failed, missing, or invalid responses", () => {
@@ -91,6 +99,10 @@ test("Antigravity rejects failed, missing, or invalid responses", () => {
   ]), now));
   assert.throws(() => normalizeAntigravityUsage(samplePayload([
     { name: "Gemini Models", buckets: [{ id: "gemini-5h", window: "5h", remaining_fraction: 0.5, reset_time: "nope" }] },
+  ]), now));
+  assert.throws(() => normalizeAntigravityUsage(samplePayload([
+    { name: "Gemini Models", buckets: [{ id: "gemini-5h", window: "5h", remaining_fraction: 0.5 }] },
+    { name: "Claude and GPT models", buckets: [{ id: "3p-5h", window: "5h", remaining_fraction: -0.1 }] },
   ]), now));
   assert.throws(() => normalizeAntigravityUsage(null, now));
 });

@@ -95,12 +95,37 @@ export function normalizeAntigravityUsage(value: unknown, measuredAt = new Date(
     throw new Error("Antigravity usage response is missing Gemini Models");
   }
 
-  const buckets = geminiGroup.buckets as RawBucket[];
-  const windows: UsageWindow[] = [];
-  for (const [id, bucketId, windowKey, label, duration] of [
+  const windows = parseQuotaWindows(geminiGroup.buckets as RawBucket[], [
     ["primary", "gemini-5h", "5h", "5-hour window", 300],
     ["secondary", "gemini-weekly", "weekly", "Weekly window", 10_080],
-  ] as const) {
+  ]);
+  if (!windows.length) throw new Error("Antigravity returned no Gemini quota windows");
+
+  const thirdPartyGroup = groups.find(
+    (entry): entry is RawGroup =>
+      !!entry && typeof entry === "object" && !Array.isArray(entry) && (entry as RawGroup).name === "Claude and GPT models",
+  );
+  const thirdParty = thirdPartyGroup && Array.isArray(thirdPartyGroup.buckets)
+    ? parseQuotaWindows(thirdPartyGroup.buckets as RawBucket[], [
+        ["primary", "3p-5h", "5h", "5-hour window", 300],
+        ["secondary", "3p-weekly", "weekly", "Weekly window", 10_080],
+      ])
+    : [];
+
+  return {
+    schemaVersion: 1,
+    measuredAt: measuredAt.toISOString(),
+    windows,
+    ...(thirdParty.length ? { thirdParty } : {}),
+  };
+}
+
+function parseQuotaWindows(
+  buckets: RawBucket[],
+  defs: ReadonlyArray<readonly [UsageWindow["id"], string, string, string, number]>,
+): UsageWindow[] {
+  const windows: UsageWindow[] = [];
+  for (const [id, bucketId, windowKey, label, duration] of defs) {
     const bucket = buckets.find(
       entry =>
         !!entry &&
@@ -111,13 +136,13 @@ export function normalizeAntigravityUsage(value: unknown, measuredAt = new Date(
     if (!bucket) continue;
     const remaining = bucket.remaining_fraction;
     if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0 || remaining > 1) {
-      throw new Error("Invalid Gemini remaining fraction");
+      throw new Error("Invalid quota remaining fraction");
     }
     const rawReset = bucket.reset_time;
     let resetsAt: string | null = null;
     if (rawReset !== undefined && rawReset !== null && rawReset !== "") {
       if (typeof rawReset !== "string" || !Number.isFinite(Date.parse(rawReset))) {
-        throw new Error("Invalid Gemini reset time");
+        throw new Error("Invalid quota reset time");
       }
       resetsAt = new Date(Date.parse(rawReset)).toISOString();
     }
@@ -129,11 +154,5 @@ export function normalizeAntigravityUsage(value: unknown, measuredAt = new Date(
       resetsAt,
     });
   }
-  if (!windows.length) throw new Error("Antigravity returned no Gemini quota windows");
-
-  return {
-    schemaVersion: 1,
-    measuredAt: measuredAt.toISOString(),
-    windows,
-  };
+  return windows;
 }

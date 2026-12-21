@@ -193,6 +193,7 @@ function applyUsageSnapshot(data: DashboardData, snapshot: CodexCacheSnapshot, p
     ...data,
     [provider]: {
       windows: snapshot.report.windows,
+      ...(snapshot.report.thirdParty ? { thirdParty: snapshot.report.thirdParty } : {}),
       ...(snapshot.report.credits ? { credits: snapshot.report.credits } : {}),
       measuredAt: snapshot.report.measuredAt,
       receivedAt: snapshot.receivedAt,

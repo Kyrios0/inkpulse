@@ -13,6 +13,7 @@ export interface CodexUsageReport {
   measuredAt: string;
   timeZone?: string;
   windows: CodexUsageWindow[];
+  thirdParty?: CodexUsageWindow[];
   credits?: UsageCredits;
 }
 
@@ -28,19 +29,22 @@ export function parseCodexUsageReport(value: unknown): CodexUsageReport {
     report.schemaVersion !== 1 ||
     !isIsoDate(report.measuredAt) ||
     (report.timeZone !== undefined && !isTimeZone(report.timeZone)) ||
-    !Array.isArray(report.windows) ||
-    report.windows.length > 2 ||
-    !report.windows.every(isUsageWindow) ||
+    !isWindowList(report.windows) ||
+    (report.thirdParty !== undefined && !isWindowList(report.thirdParty)) ||
     (report.credits !== undefined && !isUsageCredits(report.credits))
   ) {
     throw new Error("Invalid Codex usage report");
   }
 
-  if (new Set(report.windows.map((window) => window.id)).size !== report.windows.length) {
+  return report as CodexUsageReport;
+}
+
+function isWindowList(value: unknown): value is CodexUsageWindow[] {
+  if (!Array.isArray(value) || value.length > 2 || !value.every(isUsageWindow)) return false;
+  if (new Set(value.map((window) => window.id)).size !== value.length) {
     throw new Error("Codex usage window IDs must be unique");
   }
-
-  return report as CodexUsageReport;
+  return true;
 }
 
 function isTimeZone(value: unknown): value is string {

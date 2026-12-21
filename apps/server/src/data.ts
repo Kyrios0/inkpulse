@@ -15,6 +15,7 @@ import type { HealthReport } from "../../../packages/contracts/src/health.js";
 
 export interface CodexUsage {
   windows: CodexUsageWindow[];
+  thirdParty?: CodexUsageWindow[];
   credits?: UsageCredits;
   measuredAt: string;
   receivedAt: string | null;
@@ -91,6 +92,10 @@ export function createMockDashboardData(
           resetsAt: new Date(now.getTime() + 1.8 * 60 * 60 * 1000).toISOString() },
         { id: "secondary", label: "Weekly window", usedPercent: 48, windowDurationMinutes: 10_080,
           resetsAt: new Date(now.getTime() + 5.4 * 24 * 60 * 60 * 1000).toISOString() },
+      ],
+      thirdParty: [
+        { id: "primary", label: "5-hour window", usedPercent: 18, windowDurationMinutes: 300, resetsAt: null },
+        { id: "secondary", label: "Weekly window", usedPercent: 35, windowDurationMinutes: 10_080, resetsAt: null },
       ],
     },
     codex: {

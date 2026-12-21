@@ -74,9 +74,10 @@ export function renderOverview(data: DashboardData): string {
         ${text(cx, 247, i ? "WEEKLY" : "5-HOUR", "label", "middle")}
         ${window?.resetsAt ? text(cx, 266, "Resets " + formatReset(window.resetsAt, data.timeZone), "meta", "middle") : ""}`;
     }).join("");
+    const thirdParty = name === "Gemini" ? thirdPartyChip(x, thirdPartyRemaining(report)) : "";
     return `${text(x, 99, name, "overview-symbol")}
       ${text(x + 364, 99, status, status === "% LEFT" ? "label" : "meta", "end")}
-      ${line(x, 108, x + 364, 108, ink)}${dials}`;
+      ${line(x, 108, x + 364, 108, ink)}${dials}${thirdParty}`;
   }).join("");
   return documentSvg("At a glance", "overview", data,
     `${usage}
@@ -86,6 +87,15 @@ export function renderOverview(data: DashboardData): string {
      ${batteryTiles}
      ${renderHealthTile(healthTile(data), columnX(3), tileY, data.timeZone)}`,
     "AI capacity, batteries & PC health");
+}
+
+function thirdPartyChip(x: number, value: number | null): string {
+  return `${dial(x + 108, 92, value, { radius: 9, track: 2, bar: 4, numberClass: "", unitClass: "", dy: 0 })}
+    ${text(x + 122, 97, "CLAUDE " + (value === null ? "—" : `${value}%`), "mini-label")}`;
+}
+
+function thirdPartyRemaining(usage: CodexUsage | undefined): number | null {
+  return usage?.thirdParty?.length ? Math.min(...usage.thirdParty.map(remaining)) : null;
 }
 
 function dial(cx: number, cy: number, value: number | null,
@@ -177,7 +187,7 @@ export function aiUsageFingerprint(data: DashboardData): string {
     (["primary", "secondary"] as const).map(id => {
       const window = usage?.windows.find(w => w.id === id);
       return window ? [remaining(window), window.resetsAt ? formatReset(window.resetsAt, data.timeZone) : null] : null;
-    }), usage?.credits ? percent(100 - usage.credits.usedPercent) : null]));
+    }), usage?.credits ? percent(100 - usage.credits.usedPercent) : null, thirdPartyRemaining(usage)]));
 }
 
 
@@ -203,6 +213,7 @@ function documentSvg(title: string, active: DisplayPageId, data: DashboardData, 
       .body { font-size: 18px; }
       .overview-symbol { font-size: 20px; font-weight: 700; }
       .dial-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
+      .mini-label { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
       .dial-unit { font-size: 18px; letter-spacing: 0; }
       .battery-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
       .device-label { font-size: 18px; font-weight: 700; }

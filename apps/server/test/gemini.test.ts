@@ -17,7 +17,7 @@ test("AI ingest accepts a combined Codex and Gemini batch with one write token",
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   context.after(() => new Promise<void>(resolve => server.close(() => resolve())));
   const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
-  const report = { schemaVersion: 1, measuredAt: new Date().toISOString(), windows: data.gemini!.windows };
+  const report = { schemaVersion: 1, measuredAt: new Date().toISOString(), windows: data.gemini!.windows, thirdParty: data.gemini!.thirdParty };
   const codexReport = { schemaVersion: 1, measuredAt: report.measuredAt, windows: data.codex.windows };
   const batch = { schemaVersion: 1, reports: { codex: codexReport, gemini: report } };
   const put = (token: string, value: unknown, path = "/api/v1/metrics/codex") => fetch(base + path, {
@@ -29,6 +29,8 @@ test("AI ingest accepts a combined Codex and Gemini batch with one write token",
   assert.deepEqual(accepted, [["codex", codexReport], ["gemini", report]]);
   assert.equal((await put("ai-usage", report, "/api/v1/metrics/gemini")).status, 204);
   assert.equal((await put("ai-usage", { ...batch, reports: { ...batch.reports, gemini: { ...report, windows: [{ ...report.windows[0], usedPercent: 101 }] } } })).status, 400);
+  assert.equal((await put("ai-usage", { ...batch, reports: { ...batch.reports, gemini: { ...report, thirdParty: [{ ...report.thirdParty![0], usedPercent: 101 }] } } })).status, 400);
+  assert.equal((await put("ai-usage", { ...batch, reports: { ...batch.reports, gemini: { ...report, thirdParty: [report.thirdParty![0], report.thirdParty![0]] } } })).status, 400);
   assert.equal(accepted.length, 3);
   assert.equal((await put("ai-usage", { ...batch, reports: { claude: report } })).status, 400);
   assert.equal((await put("ai-usage", { ...batch, reports: { other: report } })).status, 400);
