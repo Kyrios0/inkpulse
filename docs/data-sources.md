@@ -30,12 +30,12 @@ variables still work; an ingest URL ending in `/api/v1/metrics` maps to the `/co
 | Batteries | Windows Hands-Free HF/AG device properties | Connected devices only |
 | PC health | Windows PDH counters via one long-lived hidden PowerShell | Windows only; English counter names |
 
-Codex readings older than 180 s show `Last reading <time>`; `Live` means recent collection, not activity.
+Codex readings older than 180 s show stacked `AS OF` / `<time>` in the header; live headers show `% LEFT`.
 
 Gemini uses Antigravity CLI's non-interactive `agy usage --json` subcommand (no turn, zero tokens),
 reading `Gemini Models` (`gemini-5h`, `gemini-weekly`) and, when present, `Claude and GPT models`
-(`3p-5h`, `3p-weekly`). The Overview shows the lower remaining percentage of the 3rd-party pool as a
-small `CLAUDE` ring beside the `Gemini` header. On Windows it checks `%LOCALAPPDATA%\agy\bin\agy.exe`
+(`3p-5h`, `3p-weekly`). The Overview shows both 3rd-party pool limits as compact `5H` and `WK` mini
+rings under `CLAUDE` beside the `Gemini` header. On Windows it checks `%LOCALAPPDATA%\agy\bin\agy.exe`
 before `PATH`; `INKPULSE_AGY_COMMAND` overrides the executable path. Its stale threshold is 180 s
 (matching Codex).
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AddressInfo } from "node:net";
 import { createMockDashboardData } from "../src/data.js";
-import { renderPageSet } from "../src/renderer.js";
+import { aiUsageFingerprint, renderOverview, renderPageSet } from "../src/renderer.js";
 import { createInkPulseServer } from "../src/server.js";
 import type { CodexUsageReport } from "../../../packages/contracts/src/codex.js";
 
@@ -38,8 +38,23 @@ test("AI ingest accepts a combined Codex and Gemini batch with one write token",
   assert.equal(pages.pages.get("overview")?.title, "Overview");
 });
 
-test("AI renderer handles absent Gemini and independently stale providers", async () => {
+test("AI renderer handles absent Gemini, independently stale headers, and 3p fingerprints", async () => {
   const data = createMockDashboardData();
+  const baseFp = aiUsageFingerprint(data);
+  const changed5h = structuredClone(data);
+  changed5h.gemini!.thirdParty![0]!.usedPercent = 50;
+  assert.notEqual(aiUsageFingerprint(changed5h), baseFp);
+  const changedWk = structuredClone(data);
+  changedWk.gemini!.thirdParty![1]!.usedPercent = 50;
+  assert.notEqual(aiUsageFingerprint(changedWk), baseFp);
+
+  const stale = structuredClone(data);
+  stale.codex.collectorOnline = false;
+  stale.gemini!.collectorOnline = false;
+  const staleSvg = renderOverview(stale);
+  assert.equal((staleSvg.match(/>AS OF</g) ?? []).length, 2);
+  assert.ok(staleSvg.includes(">5H<") && staleSvg.includes(">WK<"));
+
   delete data.gemini;
   const absent = await renderPageSet(data);
   data.codex.collectorOnline = false;

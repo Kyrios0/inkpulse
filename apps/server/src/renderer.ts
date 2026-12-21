@@ -66,7 +66,10 @@ export function renderOverview(data: DashboardData): string {
   }).join("");
   const usage = providers(data).map(([name, report], index) => {
     const x = columnX(index * 2);
-    const status = report?.windows.length ? (report.collectorOnline ? "% LEFT" : usageStatus(report, data.timeZone)) : "No reading yet";
+    const status = !report?.windows.length ? text(x + 364, 99, "No reading yet", "meta", "end")
+      : report.collectorOnline ? text(x + 364, 99, "% LEFT", "label", "end")
+      : `${text(x + 364, 88, "AS OF", "mini-sublabel", "end")}
+        ${text(x + 364, 100, formatTimestamp(report.measuredAt, data.timeZone), "mini-stale", "end")}`;
     const dials = ["primary", "secondary"].map((id, i) => {
       const window = report?.windows.find(w => w.id === id);
       const cx = columnX(index * 2 + i) + 87;
@@ -74,9 +77,9 @@ export function renderOverview(data: DashboardData): string {
         ${text(cx, 247, i ? "WEEKLY" : "5-HOUR", "label", "middle")}
         ${window?.resetsAt ? text(cx, 266, "Resets " + formatReset(window.resetsAt, data.timeZone), "meta", "middle") : ""}`;
     }).join("");
-    const thirdParty = name === "Gemini" ? thirdPartyChip(x, thirdPartyRemaining(report)) : "";
+    const thirdParty = name === "Gemini" ? thirdPartyChip(x, report?.thirdParty) : "";
     return `${text(x, 99, name, "overview-symbol")}
-      ${text(x + 364, 99, status, status === "% LEFT" ? "label" : "meta", "end")}
+      ${status}
       ${line(x, 108, x + 364, 108, ink)}${dials}${thirdParty}`;
   }).join("");
   return documentSvg("At a glance", "overview", data,
@@ -89,13 +92,25 @@ export function renderOverview(data: DashboardData): string {
     "AI capacity, batteries & PC health");
 }
 
-function thirdPartyChip(x: number, value: number | null): string {
-  return `${dial(x + 108, 92, value, { radius: 9, track: 2, bar: 4, numberClass: "", unitClass: "", dy: 0 })}
-    ${text(x + 122, 97, "CLAUDE " + (value === null ? "—" : `${value}%`), "mini-label")}`;
+function thirdPartyChip(x: number, windows: CodexUsage["thirdParty"]): string {
+  const rings = ([
+    ["primary", "5H", x + 159],
+    ["secondary", "WK", x + 226],
+  ] as const).map(([id, label, cx]) => {
+    const window = windows?.find(w => w.id === id);
+    const value = window ? remaining(window) : null;
+    return `${dial(cx, 92, value, { radius: 9, track: 2, bar: 4, numberClass: "", unitClass: "", dy: 0 })}
+      ${text(cx + 14, 88, label, "mini-sublabel")}
+      ${text(cx + 14, 100, value === null ? "—" : `${value}%`, "mini-value")}`;
+  }).join("");
+  return `${text(x + 92, 97, "CLAUDE", "mini-label")}${rings}`;
 }
 
-function thirdPartyRemaining(usage: CodexUsage | undefined): number | null {
-  return usage?.thirdParty?.length ? Math.min(...usage.thirdParty.map(remaining)) : null;
+function thirdPartyValues(usage: CodexUsage | undefined): Array<number | null> {
+  return (["primary", "secondary"] as const).map(id => {
+    const window = usage?.thirdParty?.find(w => w.id === id);
+    return window ? remaining(window) : null;
+  });
 }
 
 function dial(cx: number, cy: number, value: number | null,
@@ -175,19 +190,13 @@ function providers(data: DashboardData): Array<[string, CodexUsage | undefined]>
   return [["Codex", data.codex], ["Gemini", data.gemini]];
 }
 
-// No relative ages or clocks: they change pixels, and so the page version, without new information.
-function usageStatus(usage: CodexUsage | undefined, timeZone: string): string {
-  if (!usage?.windows.length) return "Awaiting measurement";
-  return usage.collectorOnline ? "Live" : "As of " + formatTimestamp(usage.measuredAt, timeZone);
-}
-
 // The AI values exactly as displayed; changes only when a rendered number, bar, or reset time does.
 export function aiUsageFingerprint(data: DashboardData): string {
   return JSON.stringify(providers(data).map(([name, usage]) => [name,
     (["primary", "secondary"] as const).map(id => {
       const window = usage?.windows.find(w => w.id === id);
       return window ? [remaining(window), window.resetsAt ? formatReset(window.resetsAt, data.timeZone) : null] : null;
-    }), usage?.credits ? percent(100 - usage.credits.usedPercent) : null, thirdPartyRemaining(usage)]));
+    }), usage?.credits ? percent(100 - usage.credits.usedPercent) : null, ...thirdPartyValues(usage)]));
 }
 
 
@@ -213,7 +222,10 @@ function documentSvg(title: string, active: DisplayPageId, data: DashboardData, 
       .body { font-size: 18px; }
       .overview-symbol { font-size: 20px; font-weight: 700; }
       .dial-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
-      .mini-label { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+      .mini-label { font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+      .mini-sublabel { font-size: 8.5px; font-weight: 700; letter-spacing: 0.5px; fill: ${gray}; }
+      .mini-value { font-size: 10px; font-weight: 700; }
+      .mini-stale { font-size: 10px; fill: ${gray}; }
       .dial-unit { font-size: 18px; letter-spacing: 0; }
       .battery-number { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
       .device-label { font-size: 18px; font-weight: 700; }
