@@ -38,7 +38,8 @@ export async function readGeminiUsage(
       command,
       ["usage", "--json"],
       {
-        env: process.env,
+        // Agy's 15-minute auto-updater spawns an unhidden console child on Windows 11.
+        env: { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: "true" },
         timeout: timeoutMilliseconds,
         maxBuffer: 1_048_576,
         windowsHide: true,
